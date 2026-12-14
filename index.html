@@ -1,0 +1,1572 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>창호 변경 물량·금액 자동 산출</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans KR"', 'Inter', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+          colors: {
+            cad: {
+              bg: '#090e1a',
+              panel: '#0f172a',
+              card: '#131c31',
+              border: '#1e293b',
+              accent: '#38bdf8',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      background-color: #090e1a;
+      color: #e2e8f0;
+      font-family: 'Noto Sans KR', 'Inter', sans-serif;
+    }
+    .blueprint-grid {
+      background-color: #070c17;
+      background-image:
+        linear-gradient(to right, rgba(56, 189, 248, 0.06) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(56, 189, 248, 0.06) 1px, transparent 1px),
+        linear-gradient(to right, rgba(56, 189, 248, 0.12) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(56, 189, 248, 0.12) 1px, transparent 1px);
+      background-size: 20px 20px, 20px 20px, 100px 100px, 100px 100px;
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+    input[type="number"]::-webkit-inner-spin-button { opacity: 0.6; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-sky-500/30 selection:text-sky-200">
+
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Header -->
+  <header class="bg-cad-panel/95 backdrop-blur border-b border-slate-800 sticky top-0 z-30">
+    <div class="max-w-[1600px] mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-sky-400/10 border border-sky-400/40 flex items-center justify-center">
+          <svg class="w-5 h-5 text-sky-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 7h18M3 17h18M7 3v18M17 3v18M9.5 9.5h5v5h-5z" />
+          </svg>
+        </div>
+        <div class="flex items-center gap-2">
+          <h1 class="text-base font-bold tracking-tight text-white">창호 변경 물량·금액</h1>
+          <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-sky-400/15 text-sky-200 border border-sky-400/30">QTO</span>
+        </div>
+        <a href="https://github.com/dongdong070825-png" target="_blank" rel="noopener" class="hidden md:inline text-[11px] font-medium text-slate-400 hover:text-sky-300">GitHub</a>
+        <a href="https://github.com/dongdong070825-png/changho-qto" target="_blank" rel="noopener" class="hidden md:inline text-[11px] font-medium text-sky-300 hover:text-sky-200">저장소</a>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="flex items-center bg-slate-900/90 border border-slate-700/80 rounded-xl px-2.5 py-1.5">
+          <span class="text-[11px] text-slate-400 mr-2 font-medium">작업</span>
+          <select id="preset-selector" class="bg-transparent text-xs font-semibold text-sky-300 focus:outline-none cursor-pointer">
+            <option value="blank" selected class="bg-slate-900 text-slate-200">새 비교</option>
+            <option value="default" class="bg-slate-900 text-slate-200">기본 시나리오</option>
+            <option value="remodel" class="bg-slate-900 text-slate-200">오피스 리모델링</option>
+            <option value="tolerance" class="bg-slate-900 text-slate-200">기준점 이탈 보정</option>
+          </select>
+        </div>
+
+        <button id="btn-run" class="px-3.5 py-1.5 rounded-xl bg-sky-400 hover:bg-sky-300 active:scale-[0.99] text-slate-950 font-bold text-xs flex items-center gap-1.5 shadow-lg shadow-sky-500/20 transition cursor-pointer">
+          <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M5 3l14 9-14 9V3z" />
+          </svg>
+          비교
+        </button>
+
+        <button id="btn-export-csv" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 font-semibold text-xs flex items-center gap-1.5 transition cursor-pointer">
+          <svg class="w-3.5 h-3.5 text-sky-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+          </svg>
+          CSV
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-[1600px] w-full mx-auto p-4 grid grid-cols-1 xl:grid-cols-12 gap-4">
+
+    <!-- LEFT PANEL -->
+    <section class="xl:col-span-4 flex flex-col gap-4">
+
+      <!-- 1. 기준점 -->
+      <div class="bg-cad-panel border border-slate-800 rounded-2xl p-4 shadow-xl">
+        <div class="flex items-center justify-between mb-3">
+          <div class="flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-sky-400"></span>
+            <h2 class="text-sm font-bold text-white">기준점</h2>
+            <span class="text-[10px] text-slate-500">벽 모서리로 자동 보정</span>
+          </div>
+          <span id="offset-badge" class="text-[11px] font-mono px-2 py-0.5 rounded-md bg-slate-800 text-sky-300 border border-slate-700">
+            보정 ΔX 0, ΔY 0 mm
+          </span>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-2.5">
+            <div class="text-xs font-semibold text-slate-300 mb-1.5">변경 전</div>
+            <div class="grid grid-cols-2 gap-1.5">
+              <div>
+                <label class="text-[10px] text-slate-500 font-mono">X (mm)</label>
+                <input id="ref-before-x" type="number" value="0" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono text-white focus:border-sky-400 focus:outline-none">
+              </div>
+              <div>
+                <label class="text-[10px] text-slate-500 font-mono">Y (mm)</label>
+                <input id="ref-before-y" type="number" value="0" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono text-white focus:border-sky-400 focus:outline-none">
+              </div>
+            </div>
+          </div>
+          <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-2.5">
+            <div class="text-xs font-semibold text-slate-300 mb-1.5">변경 후</div>
+            <div class="grid grid-cols-2 gap-1.5">
+              <div>
+                <label class="text-[10px] text-slate-500 font-mono">X (mm)</label>
+                <input id="ref-after-x" type="number" value="0" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono text-white focus:border-sky-400 focus:outline-none">
+              </div>
+              <div>
+                <label class="text-[10px] text-slate-500 font-mono">Y (mm)</label>
+                <input id="ref-after-y" type="number" value="0" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono text-white focus:border-sky-400 focus:outline-none">
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. 규격 -->
+      <div class="bg-cad-panel border border-slate-800 rounded-2xl p-4 shadow-xl flex flex-col">
+        <div class="flex items-center justify-between mb-2.5">
+          <div class="flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-sky-400"></span>
+            <h2 class="text-sm font-bold text-white">규격</h2>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <label class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 text-xs font-semibold cursor-pointer">
+              단가 CSV
+              <input id="file-spec-csv" type="file" accept=".csv,text/csv" class="hidden">
+            </label>
+            <button id="btn-add-spec" class="px-2.5 py-1 rounded-lg bg-sky-400/10 hover:bg-sky-400/20 border border-sky-400/30 text-sky-200 text-xs font-semibold transition cursor-pointer">
+              + 규격
+            </button>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto border border-slate-800 rounded-xl">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="bg-slate-900/90 text-slate-400 border-b border-slate-800 font-semibold">
+                <th class="py-2 px-2">코드</th>
+                <th class="py-2 px-2">명칭</th>
+                <th class="py-2 px-2 text-right">폭</th>
+                <th class="py-2 px-2 text-right">높이</th>
+                <th class="py-2 px-2 text-right">면적</th>
+                <th class="py-2 px-2 text-right">단가(원)</th>
+                <th class="py-2 px-1.5 text-center"></th>
+              </tr>
+            </thead>
+            <tbody id="spec-table-body" class="divide-y divide-slate-800/80 bg-slate-950/40"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 3. 도면 -->
+      <div class="bg-cad-panel border border-slate-800 rounded-2xl p-4 shadow-xl">
+        <div class="flex items-center justify-between mb-2.5">
+          <div class="flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-sky-400"></span>
+            <h2 class="text-sm font-bold text-white">도면</h2>
+          </div>
+          <div class="flex rounded-lg bg-slate-900 p-0.5 border border-slate-800 text-xs">
+            <button id="tab-input-dxf" class="px-2.5 py-0.5 rounded-md bg-slate-800 text-white font-semibold cursor-pointer">DXF</button>
+            <button id="tab-input-coords" class="px-2.5 py-0.5 rounded-md text-slate-400 hover:text-white cursor-pointer">좌표</button>
+          </div>
+        </div>
+
+        <!-- DXF Upload -->
+        <div id="panel-input-dxf" class="grid grid-cols-2 gap-2.5">
+          <label class="flex flex-col items-center justify-center p-3 rounded-xl border border-dashed border-slate-700 hover:border-sky-400/60 bg-slate-900/60 cursor-pointer transition group">
+            <span class="text-xs font-semibold text-slate-300 group-hover:text-sky-300">변경 전</span>
+            <span id="before-file-label" class="text-[11px] text-slate-500 mt-0.5 truncate max-w-full">파일 선택</span>
+            <input id="file-before-dxf" type="file" accept=".dxf" class="hidden">
+          </label>
+          <label class="flex flex-col items-center justify-center p-3 rounded-xl border border-dashed border-slate-700 hover:border-sky-400/60 bg-slate-900/60 cursor-pointer transition group">
+            <span class="text-xs font-semibold text-slate-300 group-hover:text-sky-300">변경 후</span>
+            <span id="after-file-label" class="text-[11px] text-slate-500 mt-0.5 truncate max-w-full">파일 선택</span>
+            <input id="file-after-dxf" type="file" accept=".dxf" class="hidden">
+          </label>
+        </div>
+
+        <!-- Direct Coordinate Editor -->
+        <div id="panel-input-coords" class="hidden space-y-2">
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <div class="flex items-center justify-between mb-1">
+                <span class="text-[11px] font-semibold text-slate-300">변경 전 (코드, X, Y)</span>
+                <button id="btn-add-before-win" class="text-[11px] text-sky-400 hover:underline cursor-pointer">+ 추가</button>
+              </div>
+              <div id="before-win-list" class="max-h-36 overflow-y-auto space-y-1 pr-1"></div>
+            </div>
+            <div>
+              <div class="flex items-center justify-between mb-1">
+                <span class="text-[11px] font-semibold text-slate-300">변경 후 (코드, X, Y)</span>
+                <button id="btn-add-after-win" class="text-[11px] text-sky-400 hover:underline cursor-pointer">+ 추가</button>
+              </div>
+              <div id="after-win-list" class="max-h-36 overflow-y-auto space-y-1 pr-1"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- RIGHT PANEL -->
+    <section class="xl:col-span-8 flex flex-col gap-4">
+
+      <!-- KPI Cards -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div class="bg-cad-panel border border-slate-800 rounded-2xl p-4 shadow-lg">
+          <div class="text-xs font-medium text-slate-400 mb-1">수량 (EA)</div>
+          <div class="flex items-baseline justify-between gap-2">
+            <div class="text-lg font-bold font-mono text-white">
+              <span id="kpi-before-ea">4</span> <span class="text-slate-500 text-sm">→</span> <span id="kpi-after-ea">4</span><span class="text-xs font-sans font-normal text-slate-400 ml-0.5">개</span>
+            </div>
+            <span id="kpi-diff-ea"></span>
+          </div>
+        </div>
+
+        <div class="bg-cad-panel border border-slate-800 rounded-2xl p-4 shadow-lg">
+          <div class="text-xs font-medium text-slate-400 mb-1">면적 (m²)</div>
+          <div class="text-lg font-bold font-mono text-white">
+            <span id="kpi-after-area">8.370</span><span class="text-xs font-sans font-normal text-slate-400 ml-0.5">m²</span>
+          </div>
+          <div class="mt-1.5 flex items-center justify-between gap-1">
+            <span class="text-[11px] font-mono text-slate-400">변경 전 <span id="kpi-before-area">7.290</span></span>
+            <span id="kpi-diff-area"></span>
+          </div>
+        </div>
+
+        <div class="bg-cad-panel border border-slate-800 rounded-2xl p-4 shadow-lg">
+          <div class="text-xs font-medium text-slate-400 mb-1">금액 (원)</div>
+          <div class="text-lg font-bold font-mono text-white truncate">
+            <span id="kpi-after-cost">2,100,000</span><span class="text-xs font-sans font-normal text-slate-400 ml-0.5">원</span>
+          </div>
+          <div class="mt-1.5 flex items-center justify-between gap-1">
+            <span class="text-[11px] font-mono text-slate-400">변경 전 <span id="kpi-before-cost">1,870,000</span></span>
+            <span id="kpi-diff-cost"></span>
+          </div>
+        </div>
+
+        <div class="bg-cad-panel border border-slate-800 rounded-2xl p-4 shadow-lg">
+          <div class="text-xs font-medium text-slate-400 mb-1">매칭</div>
+          <div id="kpi-status-pills" class="flex flex-wrap gap-1.5 mt-1.5"></div>
+        </div>
+      </div>
+
+      <!-- CAD Floorplan Viewer -->
+      <div class="bg-cad-panel border border-slate-800 rounded-2xl p-4 shadow-xl flex flex-col">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div class="flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-sm bg-sky-400 rotate-45"></span>
+            <h2 class="text-sm font-bold text-white">평면</h2>
+          </div>
+
+          <div class="flex items-center gap-2 text-xs">
+            <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 cursor-pointer hover:border-slate-700">
+              <input id="toggle-before" type="checkbox" checked class="accent-sky-400">
+              <span class="text-slate-300">변경 전</span>
+            </label>
+            <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 cursor-pointer hover:border-slate-700">
+              <input id="toggle-after" type="checkbox" checked class="accent-sky-400">
+              <span class="text-slate-300">변경 후</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="relative w-full h-[360px] sm:h-[420px] rounded-xl border border-slate-800 blueprint-grid overflow-hidden select-none">
+          <svg id="cad-svg" class="w-full h-full" viewBox="0 0 1000 460" preserveAspectRatio="xMidYMid meet"></svg>
+
+          <!-- Compact Legend -->
+          <div class="absolute bottom-3 left-3 bg-slate-950/90 backdrop-blur border border-slate-800 rounded-lg px-2.5 py-1.5 text-[11px] text-sky-100/90">
+            점선 변경 전 · 실선 변경 후 · X 삭제
+          </div>
+
+          <!-- Inspector Card -->
+          <div id="inspector-card" class="absolute top-3 right-3 w-60 bg-slate-950/95 backdrop-blur border border-slate-700/90 rounded-xl p-3 text-xs shadow-2xl">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-1.5 mb-2">
+              <span class="font-bold text-sky-300">선택</span>
+              <span id="insp-status" class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-800 text-slate-300">-</span>
+            </div>
+            <div id="insp-body" class="space-y-1 text-[11px] text-slate-300 font-mono">
+              <p class="text-slate-400 font-sans">도면 심볼을 클릭하세요.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Report Tables -->
+      <div class="bg-cad-panel border border-slate-800 rounded-2xl p-4 shadow-xl flex-1 flex flex-col">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3 mb-3">
+          <div class="flex items-center gap-2">
+            <button id="report-tab-summary" class="px-3 py-1 rounded-lg bg-sky-400/15 text-sky-200 border border-sky-400/30 text-xs font-bold cursor-pointer transition">
+              규격별
+            </button>
+            <button id="report-tab-matches" class="px-3 py-1 rounded-lg bg-slate-900 text-slate-400 hover:text-white border border-slate-800 text-xs font-semibold cursor-pointer transition">
+              매칭 <span id="match-count-badge">4</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Tab 1: Spec Breakdown -->
+        <div id="report-panel-summary" class="overflow-x-auto border border-slate-800 rounded-xl">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="bg-slate-900/95 text-slate-400 border-b border-slate-800">
+                <th class="py-2 px-3 font-semibold">규격</th>
+                <th class="py-2 px-3 font-semibold">명칭</th>
+                <th class="py-2 px-3 text-right font-semibold">전</th>
+                <th class="py-2 px-3 text-right font-semibold">후</th>
+                <th class="py-2 px-3 text-right font-semibold">수량</th>
+                <th class="py-2 px-3 text-right font-semibold">전 면적</th>
+                <th class="py-2 px-3 text-right font-semibold">후 면적</th>
+                <th class="py-2 px-3 text-right font-semibold">면적</th>
+                <th class="py-2 px-3 text-right font-semibold">금액</th>
+              </tr>
+            </thead>
+            <tbody id="summary-table-body" class="divide-y divide-slate-800/80 font-mono"></tbody>
+          </table>
+        </div>
+
+        <!-- Tab 2: 1:1 Object Matches -->
+        <div id="report-panel-matches" class="hidden overflow-x-auto border border-slate-800 rounded-xl">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="bg-slate-900/95 text-slate-400 border-b border-slate-800">
+                <th class="py-2 px-3 font-semibold">상태</th>
+                <th class="py-2 px-3 font-semibold">전</th>
+                <th class="py-2 px-3 font-semibold">후</th>
+                <th class="py-2 px-3 text-right font-semibold">이동</th>
+                <th class="py-2 px-3 font-semibold">전 좌표</th>
+                <th class="py-2 px-3 font-semibold">보정 좌표</th>
+              </tr>
+            </thead>
+            <tbody id="matches-table-body" class="divide-y divide-slate-800/80 font-mono"></tbody>
+          </table>
+        </div>
+      </div>
+
+    </section>
+  </main>
+
+  <script>
+    // =========================================================================
+    // 1. STATE & PRESETS
+    // =========================================================================
+    const PRESETS = {
+      default: {
+        refBefore: { x: 0, y: 0 },
+        refAfter: { x: 500, y: 300 },
+        specs: [
+          { code: 'W1', name: '프로젝트창 1200x1500', width_mm: 1200, height_mm: 1500, unit_price: 450000 },
+          { code: 'W2', name: '이중창 2400x1500', width_mm: 2400, height_mm: 1500, unit_price: 820000 },
+          { code: 'W3', name: '고정창 900x1200', width_mm: 900, height_mm: 1200, unit_price: 310000 },
+          { code: 'D1', name: '방화문 900x2100', width_mm: 900, height_mm: 2100, unit_price: 520000 },
+        ],
+        before: [
+          { id: 'B_001', code: 'W1', x: 1500, y: 1500 },
+          { id: 'B_002', code: 'W1', x: 4500, y: 1500 },
+          { id: 'B_003', code: 'D1', x: 7500, y: 1500 },
+          { id: 'B_004', code: 'W1', x: 10500, y: 1500 },
+        ],
+        after: [
+          { id: 'A_001', code: 'W1', x: 2025, y: 1800 },
+          { id: 'A_002', code: 'W2', x: 5010, y: 1800 },
+          { id: 'A_003', code: 'D1', x: 8250, y: 1800 },
+          { id: 'A_004', code: 'W3', x: 13500, y: 1800 },
+        ]
+      },
+      remodel: {
+        refBefore: { x: 0, y: 0 },
+        refAfter: { x: 0, y: 0 },
+        specs: [
+          { code: 'W1', name: '단창 1500x1500', width_mm: 1500, height_mm: 1500, unit_price: 510000 },
+          { code: 'W2', name: '파노라마창 3000x1800', width_mm: 3000, height_mm: 1800, unit_price: 1250000 },
+          { code: 'W4', name: '커튼월유닛 2000x2400', width_mm: 2000, height_mm: 2400, unit_price: 1480000 },
+          { code: 'D1', name: '양개방화문 1800x2100', width_mm: 1800, height_mm: 2100, unit_price: 890000 },
+        ],
+        before: [
+          { id: 'B_101', code: 'W1', x: 1500, y: 1200 },
+          { id: 'B_102', code: 'W1', x: 4200, y: 1200 },
+          { id: 'B_103', code: 'W1', x: 6900, y: 1200 },
+          { id: 'B_104', code: 'D1', x: 9800, y: 1200 },
+          { id: 'B_105', code: 'W1', x: 2500, y: 4800 },
+          { id: 'B_106', code: 'W1', x: 6500, y: 4800 },
+        ],
+        after: [
+          { id: 'A_101', code: 'W2', x: 1515, y: 1200 },
+          { id: 'A_102', code: 'W2', x: 4200, y: 1210 },
+          { id: 'A_103', code: 'W4', x: 6920, y: 1200 },
+          { id: 'A_104', code: 'D1', x: 10150, y: 1200 },
+          { id: 'A_105', code: 'W4', x: 2500, y: 4800 },
+          { id: 'A_106', code: 'W4', x: 6500, y: 4800 },
+          { id: 'A_107', code: 'W4', x: 10500, y: 4800 },
+        ]
+      },
+      tolerance: {
+        refBefore: { x: 1000, y: 1000 },
+        refAfter: { x: 2450, y: 1850 },
+        specs: [
+          { code: 'W1', name: '표준창 1200x1500', width_mm: 1200, height_mm: 1500, unit_price: 450000 },
+          { code: 'W2', name: '확장창 1800x1500', width_mm: 1800, height_mm: 1500, unit_price: 670000 },
+          { code: 'D2', name: '갑종방화문 1000x2100', width_mm: 1000, height_mm: 2100, unit_price: 640000 },
+        ],
+        before: [
+          { id: 'B_201', code: 'W1', x: 2500, y: 2500 },
+          { id: 'B_202', code: 'W1', x: 4800, y: 2500 },
+          { id: 'B_203', code: 'D2', x: 7200, y: 2500 },
+          { id: 'B_204', code: 'W2', x: 9600, y: 2500 },
+        ],
+        after: [
+          { id: 'A_201', code: 'W1', x: 3985, y: 3370 },
+          { id: 'A_202', code: 'W1', x: 6330, y: 3350 },
+          { id: 'A_203', code: 'D2', x: 8660, y: 3365 },
+          { id: 'A_204', code: 'W2', x: 11800, y: 3350 },
+        ]
+      }
+    };
+
+    const TOLERANCE_SNAP = 50; // 내부 작도 오차 흡수 기준 (mm)
+
+    let state = {
+      specs: [{ code: 'W1', name: '', width_mm: 1200, height_mm: 1500, unit_price: 0 }],
+      beforeWindows: [],
+      afterWindows: [],
+      beforeAnchors: [],
+      afterAnchors: [],
+      catalog: [],
+      selectedMatchIndex: 0,
+      lastResult: null,
+    };
+
+    function startBlankComparison() {
+      document.getElementById('ref-before-x').value = 0;
+      document.getElementById('ref-before-y').value = 0;
+      document.getElementById('ref-after-x').value = 0;
+      document.getElementById('ref-after-y').value = 0;
+      state.beforeWindows = [];
+      state.afterWindows = [];
+      state.beforeAnchors = [];
+      state.afterAnchors = [];
+      state.selectedMatchIndex = 0;
+      document.getElementById('before-file-label').textContent = '파일 선택';
+      document.getElementById('after-file-label').textContent = '파일 선택';
+      document.getElementById('file-before-dxf').value = '';
+      document.getElementById('file-after-dxf').value = '';
+      renderSpecTable();
+      renderWindowEditors();
+      runCalculation();
+    }
+
+    // =========================================================================
+    // 2. CORE MATCHING & QTO ENGINE
+    // =========================================================================
+    function getSpecMap() {
+      const map = {};
+      state.specs.forEach(s => {
+        const code = s.code.trim().toUpperCase();
+        const area = (Number(s.width_mm) / 1000) * (Number(s.height_mm) / 1000);
+        map[code] = { ...s, code, area_m2: area };
+      });
+      return map;
+    }
+
+    function alignCoordinates(windows, refBefore, refAfter) {
+      const dx = refAfter.x - refBefore.x;
+      const dy = refAfter.y - refBefore.y;
+      return windows.map(w => ({
+        ...w,
+        x: Number(w.x) - dx,
+        y: Number(w.y) - dy,
+      }));
+    }
+
+    function computeMaxSearchRadius(beforeList, afterList, specMap) {
+      const candidates = [800];
+      const specVals = Object.values(specMap);
+      if (specVals.length > 0) {
+        const minWidth = Math.min(...specVals.map(s => Number(s.width_mm) || 600));
+        candidates.push(minWidth * 0.8);
+      }
+      [beforeList, afterList].forEach(list => {
+        for (let i = 0; i < list.length; i++) {
+          for (let j = i + 1; j < list.length; j++) {
+            const dist = Math.hypot(list[i].x - list[j].x, list[i].y - list[j].y);
+            if (dist > 0) candidates.push(dist / 2.0);
+          }
+        }
+      });
+      return Math.max(100, Math.round(Math.min(...candidates)));
+    }
+
+    function matchWindows(beforeList, afterList, maxRadius) {
+      const pairs = [];
+      for (let i = 0; i < beforeList.length; i++) {
+        for (let j = 0; j < afterList.length; j++) {
+          const b = beforeList[i];
+          const a = afterList[j];
+          const dist = Math.hypot(a.x - b.x, a.y - b.y);
+          if (dist <= maxRadius) {
+            const priority = (b.code === a.code) ? dist : dist + 0.001;
+            pairs.push({ priority, dist, i, j });
+          }
+        }
+      }
+
+      pairs.sort((p1, p2) => p1.priority - p2.priority);
+      const matchedB = new Set();
+      const matchedA = new Set();
+      const records = [];
+
+      for (const { dist, i, j } of pairs) {
+        if (matchedB.has(i) || matchedA.has(j)) continue;
+        matchedB.add(i);
+        matchedA.add(j);
+
+        const b = beforeList[i];
+        const a = afterList[j];
+        const sameCode = b.code === a.code;
+        let status = '';
+
+        if (dist <= TOLERANCE_SNAP) {
+          status = sameCode ? '유지' : '규격변경';
+        } else {
+          status = sameCode ? '위치이동' : '규격변경';
+        }
+
+        records.push({
+          status,
+          beforeId: b.id,
+          afterId: a.id,
+          beforeCode: b.code,
+          afterCode: a.code,
+          distance_mm: Math.round(dist),
+          beforePos: { x: b.x, y: b.y },
+          afterPos: { x: a.x, y: a.y },
+        });
+      }
+
+      beforeList.forEach((b, i) => {
+        if (!matchedB.has(i)) {
+          records.push({
+            status: '삭제',
+            beforeId: b.id,
+            afterId: null,
+            beforeCode: b.code,
+            afterCode: null,
+            distance_mm: null,
+            beforePos: { x: b.x, y: b.y },
+            afterPos: null,
+          });
+        }
+      });
+
+      afterList.forEach((a, j) => {
+        if (!matchedA.has(j)) {
+          records.push({
+            status: '신규추가',
+            beforeId: null,
+            afterId: a.id,
+            beforeCode: null,
+            afterCode: a.code,
+            distance_mm: null,
+            beforePos: null,
+            afterPos: { x: a.x, y: a.y },
+          });
+        }
+      });
+
+      return records;
+    }
+
+    function summarizeQuantityAndCost(beforeList, afterList, specMap) {
+      const codeSet = new Set([
+        ...beforeList.map(w => w.code),
+        ...afterList.map(w => w.code),
+        ...Object.keys(specMap)
+      ]);
+      const allCodes = Array.from(codeSet).sort();
+      const byCode = [];
+
+      let totalBeforeEa = 0, totalAfterEa = 0;
+      let totalBeforeArea = 0, totalAfterArea = 0;
+      let totalBeforeCost = 0, totalAfterCost = 0;
+
+      for (const code of allCodes) {
+        const bEa = beforeList.filter(w => w.code === code).length;
+        const aEa = afterList.filter(w => w.code === code).length;
+        if (bEa === 0 && aEa === 0) continue;
+
+        const spec = specMap[code];
+        const unitArea = spec ? spec.area_m2 : 0;
+        const unitPrice = spec ? Number(spec.unit_price) : 0;
+
+        const bArea = bEa * unitArea;
+        const aArea = aEa * unitArea;
+        const bCost = bEa * unitPrice;
+        const aCost = aEa * unitPrice;
+
+        totalBeforeEa += bEa;
+        totalAfterEa += aEa;
+        totalBeforeArea += bArea;
+        totalAfterArea += aArea;
+        totalBeforeCost += bCost;
+        totalAfterCost += aCost;
+
+        byCode.push({
+          code,
+          name: spec ? spec.name : '미등록',
+          before_ea: bEa,
+          after_ea: aEa,
+          diff_ea: aEa - bEa,
+          before_area: bArea,
+          after_area: aArea,
+          diff_area: aArea - bArea,
+          before_cost: bCost,
+          after_cost: aCost,
+          diff_cost: aCost - bCost,
+        });
+      }
+
+      return {
+        summary: {
+          before_ea: totalBeforeEa,
+          after_ea: totalAfterEa,
+          diff_ea: totalAfterEa - totalBeforeEa,
+          before_area: totalBeforeArea,
+          after_area: totalAfterArea,
+          diff_area: totalAfterArea - totalBeforeArea,
+          before_cost: totalBeforeCost,
+          after_cost: totalAfterCost,
+          diff_cost: totalAfterCost - totalBeforeCost,
+        },
+        byCode
+      };
+    }
+
+    // =========================================================================
+    // 3. DXF PARSER
+    // =========================================================================
+    function openingKind(layer) {
+      const name = String(layer || '').toUpperCase();
+      if (name.includes('DOOR') || name.includes('문')) return 'door';
+      if (name.includes('WIN') || name.includes('창')) return 'window';
+      return null;
+    }
+
+    function parseDxfText(dxfContent, prefixTag) {
+      const lines = dxfContent.split(/\r?\n/).map(l => l.trim());
+      const entities = [];
+      let inEntities = false;
+      let sectionPending = false;
+      let current = null;
+
+      const flush = () => {
+        if (current) entities.push(current);
+        current = null;
+      };
+
+      for (let i = 0; i < lines.length - 1; i += 2) {
+        const groupCode = lines[i];
+        const value = lines[i + 1];
+
+        if (groupCode === '0' && value === 'SECTION') {
+          sectionPending = true;
+          continue;
+        }
+        if (sectionPending && groupCode === '2') {
+          inEntities = value === 'ENTITIES';
+          sectionPending = false;
+          continue;
+        }
+        if (groupCode === '0' && value === 'ENDSEC' && inEntities) {
+          flush();
+          break;
+        }
+        if (!inEntities) continue;
+
+        if (groupCode === '0') {
+          flush();
+          if (value === 'INSERT' || value === 'LINE' || value === 'ARC' || value === 'LWPOLYLINE') {
+            current = { type: value, name: '', layer: '', x: 0, y: 0, x2: null, y2: null, r: 0, pts: [] };
+          }
+        } else if (current) {
+          if (groupCode === '2') current.name = value.toUpperCase();
+          if (groupCode === '8') current.layer = value.toUpperCase();
+          if (groupCode === '10') current._vx = parseFloat(value) || 0;
+          if (groupCode === '20' && current._vx !== undefined) {
+            const y = parseFloat(value) || 0;
+            current.x = current._vx;
+            current.y = y;
+            current.pts.push({ x: current._vx, y });
+            current._vx = undefined;
+          }
+          if (groupCode === '11') current._vx2 = parseFloat(value) || 0;
+          if (groupCode === '21' && current._vx2 !== undefined) {
+            const y = parseFloat(value) || 0;
+            current.x2 = current._vx2;
+            current.y2 = y;
+            current.pts.push({ x: current._vx2, y });
+            current._vx2 = undefined;
+          }
+          if (groupCode === '40') current.r = parseFloat(value) || 0;
+        }
+      }
+      flush();
+
+      const windows = [];
+      let idx = 1;
+      const pushWindow = (code, x, y, nominal, kind) => {
+        windows.push({
+          id: `${prefixTag}_${String(idx).padStart(3, '0')}`,
+          code: String(code || 'W1').toUpperCase(),
+          x: Math.round(x),
+          y: Math.round(y),
+          nominal: nominal == null ? null : Math.round(nominal),
+          kind: kind || null,
+        });
+        idx++;
+      };
+
+      entities.forEach(ent => {
+        if (ent.type !== 'INSERT') return;
+        const kind = openingKind(ent.layer);
+        const named = ent.name.startsWith('WIN_') || ent.name.startsWith('DOOR_');
+        if (!kind && !named) return;
+        const code = ent.name.includes('_') ? ent.name.split('_').pop() : (ent.name || (kind === 'door' ? 'D1' : 'W1'));
+        pushWindow(code, ent.x, ent.y);
+      });
+      const anchors = collectAnchorPoints(entities);
+      if (windows.length > 0) return { windows, anchors };
+
+      const segs = [];
+      entities.forEach(ent => {
+        const kind = openingKind(ent.layer);
+        if (!kind || ent.type !== 'LINE' || ent.x2 === null || ent.y2 === null) return;
+        const dx = ent.x2 - ent.x;
+        const dy = ent.y2 - ent.y;
+        const len = Math.hypot(dx, dy);
+        if (len < 80) return;
+        let ang = Math.atan2(dy, dx) % Math.PI;
+        if (ang < 0) ang += Math.PI;
+        segs.push({
+          kind,
+          len,
+          ang,
+          mx: (ent.x + ent.x2) / 2,
+          my: (ent.y + ent.y2) / 2,
+          ux: Math.cos(ang),
+          uy: Math.sin(ang),
+        });
+      });
+
+      const used = new Set();
+      segs.forEach((seed, i) => {
+        if (used.has(i)) return;
+        const group = [seed];
+        used.add(i);
+        segs.forEach((other, j) => {
+          if (used.has(j) || other.kind !== seed.kind) return;
+          if (Math.abs(seed.len - other.len) > Math.max(40, seed.len * 0.08)) return;
+          let da = Math.abs(seed.ang - other.ang);
+          if (da > Math.PI / 2) da = Math.PI - da;
+          if (da > 0.2) return;
+          const vx = other.mx - seed.mx;
+          const vy = other.my - seed.my;
+          const along = Math.abs(vx * seed.ux + vy * seed.uy);
+          const perp = Math.abs(-vx * seed.uy + vy * seed.ux);
+          if (along > 120 || perp > 250) return;
+          group.push(other);
+          used.add(j);
+        });
+
+        const width = Math.round(group.reduce((sum, seg) => sum + seg.len, 0) / group.length);
+        const x = group.reduce((sum, seg) => sum + seg.mx, 0) / group.length;
+        const y = group.reduce((sum, seg) => sum + seg.my, 0) / group.length;
+        const kind = seed.kind === 'door' ? 'D' : 'W';
+        pushWindow(kind + width, x, y, width, kind);
+      });
+
+      return { windows, anchors };
+    }
+
+    function collectAnchorPoints(entities) {
+      const wall = [];
+      const all = [];
+      entities.forEach(ent => {
+        if (ent.type !== 'LINE' && ent.type !== 'LWPOLYLINE') return;
+        const layer = ent.layer || '';
+        const isWall = layer.includes('WALL') || layer.includes('벽');
+        ent.pts.forEach(p => {
+          const pt = { x: Math.round(p.x), y: Math.round(p.y) };
+          all.push(pt);
+          if (isWall) wall.push(pt);
+        });
+      });
+      const src = wall.length >= 4 ? wall : all;
+      const uniq = new Map();
+      src.forEach(p => uniq.set(`${p.x},${p.y}`, p));
+      return Array.from(uniq.values());
+    }
+
+    function samplePoints(pts, max) {
+      if (pts.length <= max) return pts;
+      const step = pts.length / max;
+      const out = [];
+      for (let i = 0; i < max; i++) out.push(pts[Math.floor(i * step)]);
+      return out;
+    }
+
+    function countShiftInliers(beforePts, afterPts, tx, ty, tol) {
+      const buckets = new Map();
+      const key = (x, y) => `${Math.round(x / tol)},${Math.round(y / tol)}`;
+      afterPts.forEach(p => {
+        const k = key(p.x, p.y);
+        if (!buckets.has(k)) buckets.set(k, []);
+        buckets.get(k).push(p);
+      });
+      let hits = 0;
+      beforePts.forEach(b => {
+        const x = b.x + tx;
+        const y = b.y + ty;
+        const cx = Math.round(x / tol);
+        const cy = Math.round(y / tol);
+        for (let ix = -1; ix <= 1; ix++) {
+          for (let iy = -1; iy <= 1; iy++) {
+            const list = buckets.get(`${cx + ix},${cy + iy}`);
+            if (!list) continue;
+            if (list.some(a => Math.abs(a.x - x) <= tol && Math.abs(a.y - y) <= tol)) {
+              hits++;
+              return;
+            }
+          }
+        }
+      });
+      return hits;
+    }
+
+    function estimateReferencePoints(beforePts, afterPts) {
+      const before = samplePoints(beforePts, 90);
+      const after = samplePoints(afterPts, 90);
+      if (before.length < 3 || after.length < 3) return null;
+      // 벽 두께(약 150mm)의 반대쪽 면을 같은 모서리로 보지 않도록 좁게 잡는다.
+      const tol = 40;
+      let best = null;
+      before.forEach(b => {
+        after.forEach(a => {
+          const tx = a.x - b.x;
+          const ty = a.y - b.y;
+          if (Math.abs(tx) > 30000 || Math.abs(ty) > 30000) return;
+          const inliers = countShiftInliers(before, after, tx, ty, tol);
+          if (!best || inliers > best.inliers) best = { inliers, tx, ty, b, a };
+        });
+      });
+      const need = Math.max(4, Math.min(8, Math.ceil(before.length * 0.2)));
+      if (!best || best.inliers < need) return null;
+
+      let pick = null;
+      before.forEach(b => {
+        after.forEach(a => {
+          const tx = a.x - b.x;
+          const ty = a.y - b.y;
+          if (Math.abs(tx - best.tx) > 5 || Math.abs(ty - best.ty) > 5) return;
+          const err = Math.abs(tx - best.tx) + Math.abs(ty - best.ty);
+          const closer = !pick || err < pick.err || (err === pick.err && (b.x < pick.b.x || (b.x === pick.b.x && b.y < pick.b.y)));
+          if (closer) pick = { b, a, err };
+        });
+      });
+      const chosen = pick || { b: best.b, a: best.a };
+      return { b: chosen.b, a: chosen.a, inliers: best.inliers };
+    }
+
+    function applyAutoReference() {
+      if (!state.beforeAnchors.length || !state.afterAnchors.length) return null;
+      const pair = estimateReferencePoints(state.beforeAnchors, state.afterAnchors);
+      if (!pair) return null;
+      document.getElementById('ref-before-x').value = pair.b.x;
+      document.getElementById('ref-before-y').value = pair.b.y;
+      document.getElementById('ref-after-x').value = pair.a.x;
+      document.getElementById('ref-after-y').value = pair.a.y;
+      return {
+        dx: pair.b.x - pair.a.x,
+        dy: pair.b.y - pair.a.y,
+      };
+    }
+
+    function parseSpecCsv(text) {
+      const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      const body = lines[0] && /코드|code/i.test(lines[0]) ? lines.slice(1) : lines;
+      return body.map(line => {
+        const cols = line.split(',').map(s => s.trim().replace(/^"|"$/g, ''));
+        return {
+          code: String(cols[0] || '').toUpperCase(),
+          name: cols[1] || '',
+          width_mm: Number(String(cols[2] || '').replace(/[^0-9.-]/g, '')) || 0,
+          height_mm: Number(String(cols[3] || '').replace(/[^0-9.-]/g, '')) || 0,
+          unit_price: Number(String(cols[4] || '').replace(/[^0-9.-]/g, '')) || 0,
+        };
+      }).filter(s => s.code);
+    }
+
+    function snapWindowCode(win) {
+      if (!state.catalog.length || win.nominal == null) return win.code;
+      const kind = win.kind || (String(win.code).toUpperCase().startsWith('D') ? 'D' : 'W');
+      const pool = state.catalog.filter(s => s.code.toUpperCase().startsWith(kind));
+      if (!pool.length) return win.code;
+      let best = null;
+      pool.forEach(s => {
+        const dw = Math.abs(Number(s.width_mm) - Number(win.nominal));
+        if (!best || dw < best.dw) best = { code: s.code.toUpperCase(), dw };
+      });
+      if (best && best.dw <= 280) return best.code;
+      return win.code;
+    }
+
+    function applyCatalogToWindows() {
+      ['beforeWindows', 'afterWindows'].forEach(key => {
+        state[key] = state[key].map(win => ({ ...win, code: snapWindowCode(win) }));
+      });
+    }
+
+    function ensureOpeningSpecs() {
+      const used = new Set(
+        [...state.beforeWindows, ...state.afterWindows].map(w => String(w.code).trim().toUpperCase())
+      );
+      used.forEach(code => {
+        if (!code) return;
+        if (state.specs.some(s => s.code.trim().toUpperCase() === code)) return;
+        const size = code.match(/^[WD](\d+)$/);
+        const width = size ? Number(size[1]) : 0;
+        const isDoor = code.startsWith('D');
+        state.specs.push({
+          code,
+          name: isDoor ? `문 ${width}×2100` : `창 ${width}×1500`,
+          width_mm: width,
+          height_mm: isDoor ? 2100 : 1500,
+          unit_price: 0,
+        });
+      });
+      state.specs = state.specs.filter(s => {
+        const code = s.code.trim().toUpperCase();
+        const placeholder = !String(s.name || '').trim() && Number(s.unit_price) === 0;
+        return used.has(code) || !placeholder;
+      });
+    }
+
+    // =========================================================================
+    // 4. UI RENDERING (Unified Sky/Slate Palette)
+    // =========================================================================
+    function showToast(msg) {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      el.className = 'px-3.5 py-2 rounded-xl border border-sky-400/40 bg-slate-900/95 text-sky-100 shadow-2xl text-xs font-medium backdrop-blur transition-all duration-300';
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 300);
+      }, 2400);
+    }
+
+    function renderSpecTable() {
+      const tbody = document.getElementById('spec-table-body');
+      tbody.innerHTML = '';
+      state.specs.forEach((spec, idx) => {
+        const area = ((Number(spec.width_mm) || 0) / 1000) * ((Number(spec.height_mm) || 0) / 1000);
+        const tr = document.createElement('tr');
+        tr.className = 'hover:bg-slate-900/60 transition';
+        tr.innerHTML = `
+          <td class="py-1.5 px-2">
+            <input data-idx="${idx}" data-field="code" type="text" value="${spec.code}" class="w-11 bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 font-mono font-bold text-sky-300 uppercase focus:border-sky-400 focus:outline-none">
+          </td>
+          <td class="py-1.5 px-2">
+            <input data-idx="${idx}" data-field="name" type="text" value="${spec.name}" class="w-24 bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 text-slate-100 focus:border-sky-400 focus:outline-none">
+          </td>
+          <td class="py-1.5 px-2 text-right">
+            <input data-idx="${idx}" data-field="width_mm" type="number" value="${spec.width_mm}" class="w-15 bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 text-right font-mono text-slate-100 focus:border-sky-400 focus:outline-none">
+          </td>
+          <td class="py-1.5 px-2 text-right">
+            <input data-idx="${idx}" data-field="height_mm" type="number" value="${spec.height_mm}" class="w-15 bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 text-right font-mono text-slate-100 focus:border-sky-400 focus:outline-none">
+          </td>
+          <td class="py-1.5 px-2 text-right font-mono text-slate-400">${area.toFixed(2)}</td>
+          <td class="py-1.5 px-2 text-right">
+            <input data-idx="${idx}" data-field="unit_price" type="number" step="10000" value="${spec.unit_price}" class="w-22 bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 text-right font-mono text-sky-200 focus:border-sky-400 focus:outline-none">
+          </td>
+          <td class="py-1.5 px-1.5 text-center">
+            <button data-del-spec="${idx}" class="text-slate-500 hover:text-sky-300 px-1 cursor-pointer" title="삭제">✕</button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+
+      tbody.querySelectorAll('input').forEach(inp => {
+        inp.addEventListener('change', (e) => {
+          const i = Number(e.target.dataset.idx);
+          const field = e.target.dataset.field;
+          state.specs[i][field] = (field === 'code' || field === 'name') ? e.target.value : Number(e.target.value);
+          renderSpecTable();
+          runCalculation();
+        });
+      });
+
+      tbody.querySelectorAll('[data-del-spec]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          const i = Number(e.target.dataset.delSpec);
+          if (state.specs.length <= 1) {
+            showToast('최소 1개 규격이 필요합니다.');
+            return;
+          }
+          state.specs.splice(i, 1);
+          renderSpecTable();
+          runCalculation();
+        });
+      });
+    }
+
+    function renderWindowEditors() {
+      const renderSide = (containerId, list, sideKey) => {
+        const box = document.getElementById(containerId);
+        box.innerHTML = '';
+        list.forEach((w, idx) => {
+          const row = document.createElement('div');
+          row.className = 'flex items-center gap-1 text-[11px] font-mono';
+          row.innerHTML = `
+            <input data-side="${sideKey}" data-idx="${idx}" data-field="code" value="${w.code}" class="w-11 bg-slate-950 border border-slate-700 rounded px-1 py-0.5 text-sky-300 uppercase">
+            <input data-side="${sideKey}" data-idx="${idx}" data-field="x" type="number" value="${w.x}" class="w-16 bg-slate-950 border border-slate-700 rounded px-1 py-0.5 text-right text-slate-200">
+            <input data-side="${sideKey}" data-idx="${idx}" data-field="y" type="number" value="${w.y}" class="w-16 bg-slate-950 border border-slate-700 rounded px-1 py-0.5 text-right text-slate-200">
+            <button data-del-win="${sideKey}:${idx}" class="text-slate-500 hover:text-sky-300 px-1 cursor-pointer">✕</button>
+          `;
+          box.appendChild(row);
+        });
+
+        box.querySelectorAll('input').forEach(inp => {
+          inp.addEventListener('change', (e) => {
+            const targetList = e.target.dataset.side === 'before' ? state.beforeWindows : state.afterWindows;
+            const i = Number(e.target.dataset.idx);
+            const f = e.target.dataset.field;
+            targetList[i][f] = f === 'code' ? e.target.value.toUpperCase() : Number(e.target.value);
+            runCalculation();
+          });
+        });
+
+        box.querySelectorAll('[data-del-win]').forEach(btn => {
+          btn.addEventListener('click', (e) => {
+            const [side, idxStr] = e.target.dataset.delWin.split(':');
+            const targetList = side === 'before' ? state.beforeWindows : state.afterWindows;
+            targetList.splice(Number(idxStr), 1);
+            renderWindowEditors();
+            runCalculation();
+          });
+        });
+      };
+
+      renderSide('before-win-list', state.beforeWindows, 'before');
+      renderSide('after-win-list', state.afterWindows, 'after');
+    }
+
+    function getStatusStyle(status) {
+      switch (status) {
+        case '유지':
+          return { hex: '#7dd3fc', badge: 'border-slate-600 bg-slate-800 text-slate-300' };
+        case '규격변경':
+          return { hex: '#38bdf8', badge: 'border-sky-400/50 bg-sky-400/20 text-sky-100' };
+        case '위치이동':
+          return { hex: '#bae6fd', badge: 'border-sky-400/70 bg-transparent text-sky-200' };
+        case '신규추가':
+          return { hex: '#38bdf8', badge: 'border-sky-300 bg-sky-400 text-slate-950' };
+        case '삭제':
+          return { hex: '#94a3b8', badge: 'border-slate-600 bg-transparent text-slate-400' };
+        default:
+          return { hex: '#94a3b8', badge: 'border-slate-700 bg-slate-800 text-slate-300' };
+      }
+    }
+
+    function renderBlueprintSVG(beforeAligned, afterAligned, matches) {
+      const svg = document.getElementById('cad-svg');
+      const showBefore = document.getElementById('toggle-before').checked;
+      const showAfter = document.getElementById('toggle-after').checked;
+
+      const allPts = [
+        ...beforeAligned.map(p => ({ x: p.x, y: p.y })),
+        ...afterAligned.map(p => ({ x: p.x, y: p.y })),
+        { x: 0, y: 0 }
+      ];
+      const minX = Math.min(...allPts.map(p => p.x)) - 1500;
+      const maxX = Math.max(...allPts.map(p => p.x)) + 1500;
+      const minY = Math.min(...allPts.map(p => p.y)) - 1500;
+      const maxY = Math.max(...allPts.map(p => p.y)) + 1500;
+
+      const spanX = Math.max(4000, maxX - minX);
+      const spanY = Math.max(2500, maxY - minY);
+
+      const svgW = 1000;
+      const svgH = 460;
+      const padX = 90;
+      const padY = 65;
+      const scale = Math.min((svgW - padX * 2) / spanX, (svgH - padY * 2) / spanY);
+
+      const toSvg = (pt) => ({
+        sx: padX + (pt.x - minX) * scale,
+        sy: svgH - (padY + (pt.y - minY) * scale)
+      });
+
+      let html = `
+        <defs>
+          <marker id="arrow-sky" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#7dd3fc" />
+          </marker>
+        </defs>
+      `;
+
+      // Origin (0,0)
+      const origin = toSvg({ x: 0, y: 0 });
+      html += `
+        <g opacity="0.7">
+          <line x1="${origin.sx - 12}" y1="${origin.sy}" x2="${origin.sx + 12}" y2="${origin.sy}" stroke="#38bdf8" stroke-width="1.2" />
+          <line x1="${origin.sx}" y1="${origin.sy - 12}" x2="${origin.sx}" y2="${origin.sy + 12}" stroke="#38bdf8" stroke-width="1.2" />
+          <circle cx="${origin.sx}" cy="${origin.sy}" r="3.5" fill="none" stroke="#38bdf8" stroke-width="1.2" />
+          <text x="${origin.sx + 8}" y="${origin.sy - 6}" fill="#7dd3fc" font-size="11" font-family="JetBrains Mono">0,0</text>
+        </g>
+      `;
+
+      // Wall Lines
+      const yGroups = {};
+      [...beforeAligned, ...afterAligned].forEach(w => {
+        const bucket = Math.round(w.y / 300) * 300;
+        if (!yGroups[bucket]) yGroups[bucket] = [];
+        yGroups[bucket].push(w.x);
+      });
+      Object.entries(yGroups).forEach(([yVal, xs]) => {
+        if (xs.length >= 2) {
+          const p1 = toSvg({ x: Math.min(...xs) - 800, y: Number(yVal) });
+          const p2 = toSvg({ x: Math.max(...xs) + 800, y: Number(yVal) });
+          html += `
+            <line x1="${p1.sx}" y1="${p1.sy - 5}" x2="${p2.sx}" y2="${p2.sy - 5}" stroke="#1e293b" stroke-width="2" />
+            <line x1="${p1.sx}" y1="${p1.sy + 5}" x2="${p2.sx}" y2="${p2.sy + 5}" stroke="#1e293b" stroke-width="2" />
+          `;
+        }
+      });
+
+      // Markers
+      matches.forEach((m, idx) => {
+        const isSelected = idx === state.selectedMatchIndex;
+        const bPt = m.beforePos ? toSvg(m.beforePos) : null;
+        const aPt = m.afterPos ? toSvg(m.afterPos) : null;
+
+        if (showBefore && bPt) {
+          html += `
+            <g class="cursor-pointer" data-match-idx="${idx}">
+              <rect x="${bPt.sx - 20}" y="${bPt.sy - 8}" width="40" height="16" rx="2"
+                fill="rgba(15, 23, 42, 0.75)" stroke="#94a3b8" stroke-width="1.3" stroke-dasharray="3 2" />
+              <text x="${bPt.sx}" y="${bPt.sy + 21}" text-anchor="middle" fill="#94a3b8" font-size="11" font-family="JetBrains Mono">
+                ${m.beforeCode}
+              </text>
+            </g>
+          `;
+        }
+
+        if (showBefore && showAfter && bPt && aPt && m.distance_mm > 0) {
+          html += `
+            <line x1="${bPt.sx}" y1="${bPt.sy}" x2="${aPt.sx}" y2="${aPt.sy}"
+              stroke="#7dd3fc" stroke-width="1.5" marker-end="url(#arrow-sky)" />
+          `;
+        }
+
+        if (showAfter && aPt) {
+          html += `
+            <g class="cursor-pointer" data-match-idx="${idx}">
+              ${isSelected ? `<rect x="${aPt.sx - 26}" y="${aPt.sy - 14}" width="52" height="28" rx="5" fill="none" stroke="#ffffff" stroke-width="1.5" stroke-dasharray="2 2" />` : ''}
+              <rect x="${aPt.sx - 21}" y="${aPt.sy - 9}" width="42" height="18" rx="2.5"
+                fill="#090e1a" stroke="#7dd3fc" stroke-width="2.2" />
+              <line x1="${aPt.sx - 21}" y1="${aPt.sy}" x2="${aPt.sx + 21}" y2="${aPt.sy}" stroke="#7dd3fc" stroke-width="1" />
+              <text x="${aPt.sx}" y="${aPt.sy - 15}" text-anchor="middle" fill="#7dd3fc" font-size="12" font-weight="700" font-family="JetBrains Mono">
+                ${m.afterCode}
+              </text>
+            </g>
+          `;
+        } else if (showBefore && bPt && m.status === '삭제') {
+          html += `
+            <g class="cursor-pointer" data-match-idx="${idx}">
+              ${isSelected ? `<circle cx="${bPt.sx}" cy="${bPt.sy}" r="22" fill="none" stroke="#ffffff" stroke-width="1.4" stroke-dasharray="2 2" />` : ''}
+              <line x1="${bPt.sx - 10}" y1="${bPt.sy - 10}" x2="${bPt.sx + 10}" y2="${bPt.sy + 10}" stroke="#94a3b8" stroke-width="2.2" />
+              <line x1="${bPt.sx + 10}" y1="${bPt.sy - 10}" x2="${bPt.sx - 10}" y2="${bPt.sy + 10}" stroke="#94a3b8" stroke-width="2.2" />
+              <text x="${bPt.sx}" y="${bPt.sy - 15}" text-anchor="middle" fill="#94a3b8" font-size="12" font-weight="700" font-family="JetBrains Mono">
+                ${m.beforeCode}
+              </text>
+            </g>
+          `;
+        }
+      });
+
+      svg.innerHTML = html;
+
+      svg.querySelectorAll('[data-match-idx]').forEach(el => {
+        el.addEventListener('click', () => {
+          state.selectedMatchIndex = Number(el.dataset.matchIdx);
+          renderBlueprintSVG(beforeAligned, afterAligned, matches);
+          updateInspector(matches[state.selectedMatchIndex]);
+        });
+      });
+
+      if (matches[state.selectedMatchIndex]) {
+        updateInspector(matches[state.selectedMatchIndex]);
+      } else {
+        const badge = document.getElementById('insp-status');
+        badge.className = 'px-2 py-0.5 rounded text-[10px] font-bold bg-slate-800 text-slate-300';
+        badge.textContent = '-';
+        document.getElementById('insp-body').innerHTML = '<p class="text-slate-400 font-sans">변경 전·후 도면을 넣은 뒤 비교하세요.</p>';
+      }
+    }
+
+    function updateInspector(m) {
+      if (!m) return;
+      const badge = document.getElementById('insp-status');
+      const body = document.getElementById('insp-body');
+      const st = getStatusStyle(m.status);
+
+      badge.className = `px-2 py-0.5 rounded text-[10px] font-bold border ${st.badge}`;
+      badge.textContent = m.status;
+
+      body.innerHTML = `
+        <div class="flex justify-between"><span class="text-slate-500">전</span><span class="text-slate-200">${m.beforeId ? `${m.beforeId} ${m.beforeCode}` : '-'}</span></div>
+        <div class="flex justify-between"><span class="text-slate-500">후</span><span class="text-slate-200">${m.afterId ? `${m.afterId} ${m.afterCode}` : '-'}</span></div>
+        <div class="flex justify-between"><span class="text-slate-500">이동</span><span class="text-slate-200">${m.distance_mm !== null ? m.distance_mm + ' mm' : '-'}</span></div>
+        <div class="flex justify-between"><span class="text-slate-500">좌표</span><span class="text-slate-200">${m.afterPos ? `(${m.afterPos.x}, ${m.afterPos.y})` : (m.beforePos ? `(${m.beforePos.x}, ${m.beforePos.y})` : '-')}</span></div>
+      `;
+    }
+
+    function formatDiffBadge(val, unit = '', isCurrency = false) {
+      const formatted = isCurrency ? Math.abs(Math.round(val)).toLocaleString() : (Number.isInteger(val) ? Math.abs(val) : Math.abs(val).toFixed(3));
+      if (val > 0) {
+        return `<span class="inline-flex items-center rounded-md border px-1.5 py-0.5 font-mono text-[11px] font-bold whitespace-nowrap border-sky-400/40 bg-sky-400/15 text-sky-100">+${formatted}${unit}</span>`;
+      } else if (val < 0) {
+        return `<span class="inline-flex items-center rounded-md border px-1.5 py-0.5 font-mono text-[11px] font-bold whitespace-nowrap border-slate-600 bg-slate-800/80 text-slate-300">-${formatted}${unit}</span>`;
+      }
+      return `<span class="inline-flex items-center rounded-md border px-1.5 py-0.5 font-mono text-[11px] font-bold whitespace-nowrap border-slate-700 bg-slate-800 text-slate-400">0${unit}</span>`;
+    }
+
+    function runCalculation() {
+      const refBefore = {
+        x: Number(document.getElementById('ref-before-x').value) || 0,
+        y: Number(document.getElementById('ref-before-y').value) || 0,
+      };
+      const refAfter = {
+        x: Number(document.getElementById('ref-after-x').value) || 0,
+        y: Number(document.getElementById('ref-after-y').value) || 0,
+      };
+
+      const dx = refBefore.x - refAfter.x;
+      const dy = refBefore.y - refAfter.y;
+      document.getElementById('offset-badge').textContent = `보정 ΔX ${dx >= 0 ? '+' : ''}${dx}, ΔY ${dy >= 0 ? '+' : ''}${dy} mm`;
+
+      const specMap = getSpecMap();
+      const beforeAligned = state.beforeWindows.map(w => ({ ...w, x: Number(w.x), y: Number(w.y) }));
+      const afterAligned = alignCoordinates(state.afterWindows, refBefore, refAfter);
+
+      const maxRadius = computeMaxSearchRadius(beforeAligned, afterAligned, specMap);
+      const matches = matchWindows(beforeAligned, afterAligned, maxRadius);
+      const report = summarizeQuantityAndCost(beforeAligned, afterAligned, specMap);
+      state.lastResult = { matches, report };
+
+      // KPI Update
+      const s = report.summary;
+      document.getElementById('kpi-before-ea').textContent = s.before_ea;
+      document.getElementById('kpi-after-ea').textContent = s.after_ea;
+      document.getElementById('kpi-diff-ea').innerHTML = formatDiffBadge(s.diff_ea, '개');
+
+      document.getElementById('kpi-before-area').textContent = s.before_area.toFixed(3);
+      document.getElementById('kpi-after-area').textContent = s.after_area.toFixed(3);
+      document.getElementById('kpi-diff-area').innerHTML = formatDiffBadge(s.diff_area, ' m²');
+
+      document.getElementById('kpi-before-cost').textContent = Math.round(s.before_cost).toLocaleString();
+      document.getElementById('kpi-after-cost').textContent = Math.round(s.after_cost).toLocaleString();
+      document.getElementById('kpi-diff-cost').innerHTML = formatDiffBadge(s.diff_cost, '원', true);
+
+      // Status Pills
+      const counts = { '유지': 0, '규격변경': 0, '위치이동': 0, '신규추가': 0, '삭제': 0 };
+      matches.forEach(m => { if (counts[m.status] !== undefined) counts[m.status]++; });
+
+      const pillsBox = document.getElementById('kpi-status-pills');
+      pillsBox.innerHTML = Object.entries(counts).map(([k, v]) => {
+        const st = getStatusStyle(k);
+        return `<span class="px-2 py-0.5 rounded-md text-[11px] font-semibold border ${st.badge}">${k} ${v}</span>`;
+      }).join('');
+
+      // Summary Table
+      const sumBody = document.getElementById('summary-table-body');
+      sumBody.innerHTML = report.byCode.map(row => `
+        <tr class="hover:bg-slate-900/60 transition">
+          <td class="py-2 px-3 font-bold text-sky-300">${row.code}</td>
+          <td class="py-2 px-3 font-sans text-slate-200">${row.name}</td>
+          <td class="py-2 px-3 text-right text-slate-400">${row.before_ea}</td>
+          <td class="py-2 px-3 text-right text-white font-semibold">${row.after_ea}</td>
+          <td class="py-2 px-3 text-right">${formatDiffBadge(row.diff_ea, '개')}</td>
+          <td class="py-2 px-3 text-right text-slate-400">${row.before_area.toFixed(3)}</td>
+          <td class="py-2 px-3 text-right text-slate-200">${row.after_area.toFixed(3)}</td>
+          <td class="py-2 px-3 text-right">${formatDiffBadge(row.diff_area, '')}</td>
+          <td class="py-2 px-3 text-right">${formatDiffBadge(row.diff_cost, '원', true)}</td>
+        </tr>
+      `).join('');
+
+      // Matches Table
+      document.getElementById('match-count-badge').textContent = matches.length;
+      const matchBody = document.getElementById('matches-table-body');
+      matchBody.innerHTML = matches.map((m, idx) => {
+        const st = getStatusStyle(m.status);
+        return `
+          <tr data-row-match="${idx}" class="hover:bg-slate-900/70 cursor-pointer transition">
+            <td class="py-2 px-3"><span class="px-2 py-0.5 rounded-md text-[11px] font-sans font-bold border ${st.badge}">${m.status}</span></td>
+            <td class="py-2 px-3 text-slate-300">${m.beforeId ? `${m.beforeId} (${m.beforeCode})` : '-'}</td>
+            <td class="py-2 px-3 text-sky-200">${m.afterId ? `${m.afterId} (${m.afterCode})` : '-'}</td>
+            <td class="py-2 px-3 text-right text-slate-300">${m.distance_mm !== null ? m.distance_mm + ' mm' : '-'}</td>
+            <td class="py-2 px-3 text-slate-400">${m.beforePos ? `(${m.beforePos.x}, ${m.beforePos.y})` : '-'}</td>
+            <td class="py-2 px-3 text-slate-200">${m.afterPos ? `(${m.afterPos.x}, ${m.afterPos.y})` : '-'}</td>
+          </tr>
+        `;
+      }).join('');
+
+      matchBody.querySelectorAll('[data-row-match]').forEach(tr => {
+        tr.addEventListener('click', () => {
+          state.selectedMatchIndex = Number(tr.dataset.rowMatch);
+          renderBlueprintSVG(beforeAligned, afterAligned, matches);
+        });
+      });
+
+      if (state.selectedMatchIndex >= matches.length) state.selectedMatchIndex = 0;
+      renderBlueprintSVG(beforeAligned, afterAligned, matches);
+    }
+
+    // =========================================================================
+    // 5. EVENT LISTENERS & CSV EXPORT
+    // =========================================================================
+    document.getElementById('preset-selector').addEventListener('change', (e) => {
+      if (e.target.value === 'blank') {
+        startBlankComparison();
+        showToast('새 비교입니다. 변경 전·후 도면을 넣으세요.');
+        return;
+      }
+      const p = PRESETS[e.target.value];
+      if (!p) return;
+      document.getElementById('ref-before-x').value = p.refBefore.x;
+      document.getElementById('ref-before-y').value = p.refBefore.y;
+      document.getElementById('ref-after-x').value = p.refAfter.x;
+      document.getElementById('ref-after-y').value = p.refAfter.y;
+
+      state.specs = JSON.parse(JSON.stringify(p.specs));
+      state.beforeWindows = JSON.parse(JSON.stringify(p.before));
+      state.afterWindows = JSON.parse(JSON.stringify(p.after));
+      state.beforeAnchors = [];
+      state.afterAnchors = [];
+      state.selectedMatchIndex = 0;
+
+      renderSpecTable();
+      renderWindowEditors();
+      runCalculation();
+      showToast('예시 데이터가 로드되었습니다.');
+    });
+
+    document.getElementById('btn-run').addEventListener('click', () => {
+      runCalculation();
+      showToast('비교가 완료되었습니다.');
+    });
+
+    ['ref-before-x', 'ref-before-y', 'ref-after-x', 'ref-after-y'].forEach(id => {
+      document.getElementById(id).addEventListener('change', runCalculation);
+    });
+    ['toggle-before', 'toggle-after'].forEach(id => {
+      document.getElementById(id).addEventListener('change', runCalculation);
+    });
+
+    document.getElementById('file-spec-csv').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const specs = parseSpecCsv(String(ev.target.result || ''));
+        if (!specs.length) {
+          showToast('단가 CSV에서 규격을 읽지 못했습니다.');
+          return;
+        }
+        state.catalog = specs;
+        state.specs = JSON.parse(JSON.stringify(specs));
+        applyCatalogToWindows();
+        ensureOpeningSpecs();
+        renderSpecTable();
+        renderWindowEditors();
+        runCalculation();
+        showToast(`단가 ${specs.length}종을 연결했습니다.`);
+      };
+      reader.readAsText(file, 'utf-8');
+    });
+
+    document.getElementById('btn-add-spec').addEventListener('click', () => {
+      const nextNum = state.specs.length + 1;
+      state.specs.push({
+        code: `W${nextNum}`,
+        name: `신규창호 ${nextNum}`,
+        width_mm: 1500,
+        height_mm: 1500,
+        unit_price: 550000
+      });
+      renderSpecTable();
+      runCalculation();
+    });
+
+    document.getElementById('tab-input-dxf').addEventListener('click', () => {
+      document.getElementById('panel-input-dxf').classList.remove('hidden');
+      document.getElementById('panel-input-coords').classList.add('hidden');
+      document.getElementById('tab-input-dxf').className = 'px-2.5 py-0.5 rounded-md bg-slate-800 text-white font-semibold cursor-pointer';
+      document.getElementById('tab-input-coords').className = 'px-2.5 py-0.5 rounded-md text-slate-400 hover:text-white cursor-pointer';
+    });
+    document.getElementById('tab-input-coords').addEventListener('click', () => {
+      document.getElementById('panel-input-coords').classList.remove('hidden');
+      document.getElementById('panel-input-dxf').classList.add('hidden');
+      document.getElementById('tab-input-coords').className = 'px-2.5 py-0.5 rounded-md bg-slate-800 text-white font-semibold cursor-pointer';
+      document.getElementById('tab-input-dxf').className = 'px-2.5 py-0.5 rounded-md text-slate-400 hover:text-white cursor-pointer';
+    });
+
+    document.getElementById('btn-add-before-win').addEventListener('click', () => {
+      state.beforeWindows.push({ id: `B_${Date.now().toString().slice(-3)}`, code: 'W1', x: 3000, y: 3000 });
+      renderWindowEditors();
+      runCalculation();
+    });
+    document.getElementById('btn-add-after-win').addEventListener('click', () => {
+      state.afterWindows.push({ id: `A_${Date.now().toString().slice(-3)}`, code: 'W1', x: 3000, y: 3000 });
+      renderWindowEditors();
+      runCalculation();
+    });
+
+    document.getElementById('file-before-dxf').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const parsed = parseDxfText(ev.target.result, 'B');
+        if (parsed.windows.length === 0) {
+          showToast('창·문 레이어나 창호 블록을 찾지 못했습니다. WINDOW, DOOR 레이어를 확인해 주세요.');
+          return;
+        }
+        state.beforeWindows = parsed.windows;
+        state.beforeAnchors = parsed.anchors;
+        applyCatalogToWindows();
+        ensureOpeningSpecs();
+        const aligned = applyAutoReference();
+        document.getElementById('before-file-label').textContent = `${file.name} (${parsed.windows.length}개)`;
+        renderSpecTable();
+        renderWindowEditors();
+        runCalculation();
+        if (aligned) {
+          showToast(`기준점을 맞췄습니다. ΔX ${aligned.dx}, ΔY ${aligned.dy} mm`);
+        } else if (state.afterAnchors.length) {
+          showToast('같은 벽 모서리를 찾지 못했습니다. 기준점을 직접 입력해 주세요.');
+        } else {
+          showToast(`변경 전 ${parsed.windows.length}개 추출 완료`);
+        }
+      };
+      reader.readAsText(file);
+    });
+
+    document.getElementById('file-after-dxf').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const parsed = parseDxfText(ev.target.result, 'A');
+        if (parsed.windows.length === 0) {
+          showToast('창·문 레이어나 창호 블록을 찾지 못했습니다. WINDOW, DOOR 레이어를 확인해 주세요.');
+          return;
+        }
+        state.afterWindows = parsed.windows;
+        state.afterAnchors = parsed.anchors;
+        applyCatalogToWindows();
+        ensureOpeningSpecs();
+        const aligned = applyAutoReference();
+        document.getElementById('after-file-label').textContent = `${file.name} (${parsed.windows.length}개)`;
+        renderSpecTable();
+        renderWindowEditors();
+        runCalculation();
+        if (aligned) {
+          showToast(`기준점을 맞췄습니다. ΔX ${aligned.dx}, ΔY ${aligned.dy} mm`);
+        } else if (state.beforeAnchors.length) {
+          showToast('같은 벽 모서리를 찾지 못했습니다. 기준점을 직접 입력해 주세요.');
+        } else {
+          showToast(`변경 후 ${parsed.windows.length}개 추출 완료`);
+        }
+      };
+      reader.readAsText(file);
+    });
+
+    document.getElementById('report-tab-summary').addEventListener('click', () => {
+      document.getElementById('report-panel-summary').classList.remove('hidden');
+      document.getElementById('report-panel-matches').classList.add('hidden');
+      document.getElementById('report-tab-summary').className = 'px-3 py-1 rounded-lg bg-sky-400/15 text-sky-200 border border-sky-400/30 text-xs font-bold cursor-pointer transition';
+      document.getElementById('report-tab-matches').className = 'px-3 py-1 rounded-lg bg-slate-900 text-slate-400 hover:text-white border border-slate-800 text-xs font-semibold cursor-pointer transition';
+    });
+    document.getElementById('report-tab-matches').addEventListener('click', () => {
+      document.getElementById('report-panel-matches').classList.remove('hidden');
+      document.getElementById('report-panel-summary').classList.add('hidden');
+      document.getElementById('report-tab-matches').className = 'px-3 py-1 rounded-lg bg-sky-400/15 text-sky-200 border border-sky-400/30 text-xs font-bold cursor-pointer transition';
+      document.getElementById('report-tab-summary').className = 'px-3 py-1 rounded-lg bg-slate-900 text-slate-400 hover:text-white border border-slate-800 text-xs font-semibold cursor-pointer transition';
+    });
+
+    document.getElementById('btn-export-csv').addEventListener('click', () => {
+      if (!state.lastResult) return;
+      const { report, matches } = state.lastResult;
+      const rows = [
+        ['창호 변경 물량·금액 산출 리포트'],
+        [],
+        ['[1] 규격별 증감표'],
+        ['규격', '명칭', '변경전(EA)', '변경후(EA)', '수량증감', '전면적(m2)', '후면적(m2)', '면적증감', '전금액(원)', '후금액(원)', '금액차액(원)'],
+        ...report.byCode.map(r => [
+          r.code, r.name, r.before_ea, r.after_ea, r.diff_ea,
+          r.before_area.toFixed(3), r.after_area.toFixed(3), r.diff_area.toFixed(3),
+          Math.round(r.before_cost), Math.round(r.after_cost), Math.round(r.diff_cost)
+        ]),
+        [],
+        ['[2] 객체별 매칭 내역'],
+        ['상태', '변경전ID', '변경전코드', '변경후ID', '변경후코드', '이동거리(mm)'],
+        ...matches.map(m => [
+          m.status, m.beforeId || '-', m.beforeCode || '-', m.afterId || '-', m.afterCode || '-',
+          m.distance_mm !== null ? m.distance_mm : '-'
+        ])
+      ];
+
+      const csvContent = '\uFEFF' + rows.map(r => r.join(',')).join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `창호_변경물량_산출_${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('CSV 파일이 저장되었습니다.');
+    });
+
+    // Boot — 예시 도면 없이 빈 비교로 시작
+    startBlankComparison();
+  </script>
+</body>
+</html>
